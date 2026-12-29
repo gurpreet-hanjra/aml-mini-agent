@@ -31,4 +31,4 @@ export type AgentEvent =
   | { type: "tool_call"; step: number; tool: string; input: unknown }
   | { type: "tool_result"; step: number; tool: string; output: unknown }
   | { type: "error"; step: number; message: string }
-  | { type: "finished"; result: Recommendation | { decision: "needs_review"; reason: string } };
+  | { type: "finished"; result: Recommendation | { decision: "needs_review"; confidence: number; reason: string } };
