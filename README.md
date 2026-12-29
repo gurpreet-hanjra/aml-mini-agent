@@ -128,7 +128,7 @@ export GEMINI_API_KEY=...          # your key from Google AI Studio, set it your
 # optional: export GEMINI_MODEL=... if the default model name errors
 npm start                          # investigates the default account, ACC-1001
 npm start TX-001                   # investigates the given account or transaction ID
-npx tsx eval/run.ts                # runs the eval cases
+npm run eval                       # runs the eval cases, writes eval/report.md
 ```
 
 ## Files
@@ -138,6 +138,7 @@ npx tsx eval/run.ts                # runs the eval cases
 - `src/tools.ts`: tool definitions (Gemini function declarations) + implementations
 - `src/index.ts`: prints events, standing in for the frontend
 - `eval/run.ts`: runs fixed cases against the agent and checks each outcome
+- `eval/report.ts`: formats the terminal summary and the markdown report
 
 `SPEC.md` ends with four experiments (non-determinism, hallucination, failure handling, step limits)
 worth running once it works.
