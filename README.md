@@ -126,7 +126,8 @@ npm install
 npm run typecheck
 export GEMINI_API_KEY=...          # your key from Google AI Studio, set it yourself
 # optional: export GEMINI_MODEL=... if the default model name errors
-npm start                          # investigates ACC-1001
+npm start                          # investigates the default account, ACC-1001
+npm start TX-001                   # investigates the given account or transaction ID
 npx tsx eval/run.ts                # runs the eval cases
 ```
 

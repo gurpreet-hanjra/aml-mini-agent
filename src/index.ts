@@ -1,4 +1,5 @@
 import { investigate } from "./agent.js";
+import { account } from "./data.js";
 import type { AgentEvent } from "./types.js";
 
 // Stands in for the frontend: in a real product these events would stream to the UI.
@@ -25,7 +26,10 @@ function render(event: AgentEvent) {
   }
 }
 
-investigate("ACC-1001", render).catch((err) => {
+// Usage: npm start [account or transaction ID]
+const id = process.argv[2]?.trim() || account.id;
+
+investigate(id, render).catch((err) => {
   console.error("Unhandled:", err);
   process.exit(1);
 });
