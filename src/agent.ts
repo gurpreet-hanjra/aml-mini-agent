@@ -25,7 +25,8 @@ export async function investigate(
   const evidenceIds = new Set<string>();
 
   function review(reason: string) {
-    emit({ type: "finished", result: { decision: "needs_review", reason } });
+    // No conclusion was reached, so there is nothing to be confident in.
+    emit({ type: "finished", result: { decision: "needs_review", confidence: 0, reason } });
   }
 
   emit({ type: "started", accountId });

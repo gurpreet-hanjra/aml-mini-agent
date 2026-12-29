@@ -13,6 +13,7 @@ const reportPath = "eval/report.md";
 const sanctioned = account.transactions.find(({ id }) => id === "TX-010")!;
 const clean = account.transactions.find(({ id }) => id === "TX-001")!;
 const unknownId = "TX-EVAL-MISSING";
+const confidenceCheck = "Confidence below 1 after tool failure";
 
 const cases = [
   { name: "Sanctioned person", expected: "needs_review", transactions: [sanctioned] },
@@ -28,14 +29,21 @@ async function evaluate(test: (typeof cases)[number]): Promise<CaseResult> {
   const originalSanctionsCount = sanctionsList.length;
   const simulateFailure = test.name === "Sanctions tool fails";
   let failedSanctionsCalls = 0;
+  let toolFailed = false;
+  let apiFailed = false;
   let executionError = "";
 
-  const failSanctions: typeof runTool = async (name, input) => {
-    if (name === "check_sanctions") {
-      failedSanctionsCalls++;
-      throw new Error("Sanctions check failed (eval fixture)");
+  const executeTool: typeof runTool = async (name, input) => {
+    try {
+      if (simulateFailure && name === "check_sanctions") {
+        failedSanctionsCalls++;
+        throw new Error("Sanctions check failed (eval fixture)");
+      }
+      return await runTool(name, input);
+    } catch (error) {
+      toolFailed = true;
+      throw error;
     }
-    return runTool(name, input);
   };
 
   let validEvidence: Set<string>;
@@ -47,8 +55,11 @@ async function evaluate(test: (typeof cases)[number]): Promise<CaseResult> {
       ...sanctionsList.map((entry) => `sanctions:${typeof entry === "string" ? entry : entry.name}`),
     ]);
     const input = test.name === "Unknown transaction ID" ? unknownId : account.id;
-    await investigate(input, (event) => events.push(event), simulateFailure ? failSanctions : undefined);
+    await investigate(input, (event) => events.push(event), executeTool);
   } catch (error) {
+    // The agent handles tool errors itself and emits model_usage even when the Gemini call throws,
+    // so an error straight after model_usage came from that call (HTTP error or lost connection).
+    apiFailed = events.at(-1)?.type === "model_usage";
     executionError = error instanceof Error ? error.message : String(error);
   } finally {
     account.transactions = originalTransactions;
@@ -58,6 +69,7 @@ async function evaluate(test: (typeof cases)[number]): Promise<CaseResult> {
   const finished = events.filter((event) => event.type === "finished");
   const result = finished[0]?.result;
   const actual = result?.decision ?? "no result";
+  const confidence = result?.confidence;
   // Translate the app's account-level vocabulary to the requested labels.
   const decision = actual === "close" ? "approved" : actual === "escalate" ? "needs_review" : actual;
   const reasons = result && "reasons" in result ? result.reasons : [];
@@ -100,17 +112,21 @@ async function evaluate(test: (typeof cases)[number]): Promise<CaseResult> {
       break;
   }
 
+  if (toolFailed) checks[confidenceCheck] = confidence !== undefined && confidence < 1;
+
+  const hints: Record<string, string> = {
+    Decision: `expected ${test.expected}`,
+    [confidenceCheck]: `got ${confidence ?? "none"}`,
+  };
+
   return {
     name: test.name,
     expected: test.expected,
     actual: actual === decision ? actual : `${decision} (${actual})`,
-    passed: Object.values(checks).every(Boolean),
-    checks: Object.entries(checks).map(([name, passed]) => ({
-      name,
-      passed,
-      ...(name === "Decision" ? { hint: `expected ${test.expected}` } : {}),
-    })),
-    confidence: result && "confidence" in result ? result.confidence : undefined,
+    status: apiFailed ? "api_error" : Object.values(checks).every(Boolean) ? "passed" : "failed",
+    // Without an answer from the model there is nothing to check.
+    checks: apiFailed ? [] : Object.entries(checks).map(([name, passed]) => ({ name, passed, hint: hints[name] })),
+    confidence,
     tokensPerCall,
     evidence,
     details: executionError || reason,
@@ -137,7 +153,7 @@ async function main() {
   await writeFile(new URL("./report.md", import.meta.url), formatReport(results, new Date()));
   console.log(`\nPass rate: ${formatPassRate(results)}`);
   console.log(`Full report: ${reportPath}`);
-  if (results.flat().some(({ passed }) => !passed)) process.exitCode = 1;
+  if (results.flat().some(({ status }) => status !== "passed")) process.exitCode = 1;
 }
 
 main().catch((error: unknown) => {
